@@ -1,3 +1,4 @@
+import { blockedUserLabels } from './blocked-users';
 import { useTranslation } from 'react-i18next';
 import dharmaI18n from '@/localization/i18n';
 
@@ -36,6 +37,24 @@ import {
 
 
 function localizeDharmaError(value: string): string {
+  if (
+    value.trim().toLowerCase() ===
+    'your dharma posting permission is suspended'
+  ) {
+    const messages: Record<string, string> = {
+      en: 'Your Dharma posting permission is suspended. Please contact the temple administration.',
+      te: 'మీ ధర్మ సందేహం పోస్ట్ చేసే అనుమతి నిలిపివేయబడింది. దయచేసి ఆలయ నిర్వాహకులను సంప్రదించండి.',
+      kn: 'ನಿಮ್ಮ ಧರ್ಮ ಸಂದೇಹ ಪೋಸ್ಟ್ ಮಾಡುವ ಅನುಮತಿಯನ್ನು ಅಮಾನತುಗೊಳಿಸಲಾಗಿದೆ. ದಯವಿಟ್ಟು ದೇವಸ್ಥಾನದ ಆಡಳಿತವನ್ನು ಸಂಪರ್ಕಿಸಿ.',
+      hi: 'धर्म संदेह में पोस्ट करने की आपकी अनुमति निलंबित है। कृपया मंदिर प्रशासन से संपर्क करें।',
+      ta: 'தர்ம சந்தேகத்தில் பதிவிடுவதற்கான உங்கள் அனுமதி இடைநிறுத்தப்பட்டுள்ளது. கோவில் நிர்வாகத்தை தொடர்பு கொள்ளவும்.',
+    };
+    const language = (
+      dharmaI18n.resolvedLanguage ||
+      dharmaI18n.language ||
+      'en'
+    ).toLowerCase().split('-')[0];
+    return messages[language] || messages.en;
+  }
   const key = value.trim()
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '_')
@@ -609,6 +628,34 @@ export default function DharmaScreen() {
         }
       />
 
+      <TouchableOpacity
+        accessibilityRole="button"
+        onPress={() => router.push('/dharma/blocked-users' as any)}
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: 14,
+          gap: 8,
+          borderTopWidth: 1,
+          borderTopColor: COLORS.border,
+        }}
+      >
+        <Ionicons
+          name="shield-outline"
+          size={19}
+          color={COLORS.maroon}
+        />
+        <Text style={{
+          color: COLORS.maroon,
+          fontWeight: '600',
+          fontSize: 14,
+        }}>
+          {(blockedUserLabels[
+            language as keyof typeof blockedUserLabels
+          ] ?? blockedUserLabels.en)[0]}
+        </Text>
+      </TouchableOpacity>
       <View style={styles.bottomBar}>
         <TouchableOpacity
           style={styles.askButton}

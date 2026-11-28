@@ -1,3 +1,4 @@
+import DharmaPostingPermissions from './DharmaPostingPermissions';
 
 import { useCallback, useEffect, useState } from 'react';
 import { apiRequest } from '../lib/api';
@@ -12,6 +13,7 @@ type StatusFilter = Status | 'all';
 type Section = 'questions' | 'answers' | 'official' | 'reports';
 
 type DharmaQuestion = {
+  user_id?: number | null;
   id: number;
   title: string;
   description: string | null;
@@ -131,7 +133,11 @@ const buttonStyle = (
 // COMPONENT
 // ========================================
 
-export default function DharmaSandeham() {
+function DharmaSandeham({
+  onManageAuthor,
+}: {
+  onManageAuthor: (id: number, name: string) => void;
+}) {
     // ========================================
 // REPORT MANAGEMENT STATE
 // ========================================
@@ -951,7 +957,23 @@ useEffect(() => {
 
                       <td>
                         {question.devotee_name || 'Devotee'}
-                      </td>
+{typeof question.user_id === 'number' &&
+ Number.isSafeInteger(question.user_id) &&
+ question.user_id > 0 && (
+  <div style={{ marginTop: 8 }}>
+    <button
+      type="button"
+      style={buttonStyle('#6B1720')}
+      onClick={() => onManageAuthor(
+        question.user_id!,
+        question.devotee_name || 'Devotee'
+      )}
+    >
+      Manage Posting Permission
+    </button>
+  </div>
+)}
+</td>
 
                       <td>{formatDate(question.created_at)}</td>
 
@@ -1162,7 +1184,23 @@ useEffect(() => {
 
                       <td>
                         {answer.devotee_name || 'Devotee'}
-                      </td>
+{typeof answer.user_id === 'number' &&
+ Number.isSafeInteger(answer.user_id) &&
+ answer.user_id > 0 && (
+  <div style={{ marginTop: 8 }}>
+    <button
+      type="button"
+      style={buttonStyle('#6B1720')}
+      onClick={() => onManageAuthor(
+        answer.user_id!,
+        answer.devotee_name || 'Devotee'
+      )}
+    >
+      Manage Posting Permission
+    </button>
+  </div>
+)}
+</td>
 
                       <td>
                         {formatDate(answer.created_at)}
@@ -1873,5 +1911,24 @@ useEffect(() => {
       )}
 
     </main>
+  );
+}
+export default function DharmaSandehamPage() {
+  const [selectedAuthor, setSelectedAuthor] = useState<{
+    id: number;
+    name: string;
+  } | null>(null);
+  return (
+    <>
+      <DharmaPostingPermissions
+        selectedAuthor={selectedAuthor}
+      />
+      <DharmaSandeham
+        onManageAuthor={(id, name) => {
+          setSelectedAuthor({ id, name });
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+      />
+    </>
   );
 }

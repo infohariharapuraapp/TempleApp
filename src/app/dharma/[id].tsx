@@ -1,3 +1,4 @@
+import { blockDharmaUser } from '@/services/dharmaApi';
 import { useTranslation } from 'react-i18next';
 import dharmaI18n from '@/localization/i18n';
 import { getToken } from '@/services/authStorage';
@@ -54,6 +55,24 @@ import { getToken } from '@/services/authStorage';
 
   
 function localizeDharmaError(value: string): string {
+  if (
+    value.trim().toLowerCase() ===
+    'your dharma posting permission is suspended'
+  ) {
+    const messages: Record<string, string> = {
+      en: 'Your Dharma posting permission is suspended. Please contact the temple administration.',
+      te: 'మీ ధర్మ సందేహం పోస్ట్ చేసే అనుమతి నిలిపివేయబడింది. దయచేసి ఆలయ నిర్వాహకులను సంప్రదించండి.',
+      kn: 'ನಿಮ್ಮ ಧರ್ಮ ಸಂದೇಹ ಪೋಸ್ಟ್ ಮಾಡುವ ಅನುಮತಿಯನ್ನು ಅಮಾನತುಗೊಳಿಸಲಾಗಿದೆ. ದಯವಿಟ್ಟು ದೇವಸ್ಥಾನದ ಆಡಳಿತವನ್ನು ಸಂಪರ್ಕಿಸಿ.',
+      hi: 'धर्म संदेह में पोस्ट करने की आपकी अनुमति निलंबित है। कृपया मंदिर प्रशासन से संपर्क करें।',
+      ta: 'தர்ம சந்தேகத்தில் பதிவிடுவதற்கான உங்கள் அனுமதி இடைநிறுத்தப்பட்டுள்ளது. கோவில் நிர்வாகத்தை தொடர்பு கொள்ளவும்.',
+    };
+    const language = (
+      dharmaI18n.resolvedLanguage ||
+      dharmaI18n.language ||
+      'en'
+    ).toLowerCase().split('-')[0];
+    return messages[language] || messages.en;
+  }
   const key = value.trim()
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '_')
@@ -223,6 +242,83 @@ const COLORS = {
     // REFS
     // ========================================
 
+    const blockRequestRef = useRef(false);
+    const [blockingUser, setBlockingUser] = useState(false);
+    const safetyText = {
+      en: ['Block User', 'Block this devotee?', 'Their community questions and answers will be hidden from you.', 'Cancel', 'Block', 'User blocked', 'Unable to block user. Please try again.'],
+      te: ['వినియోగదారుని బ్లాక్ చేయండి', 'ఈ భక్తుడిని బ్లాక్ చేయాలా?', 'వారి ప్రశ్నలు మరియు సమాధానాలు మీకు కనిపించవు.', 'రద్దు', 'బ్లాక్', 'వినియోగదారుని బ్లాక్ చేశారు', 'బ్లాక్ చేయడం సాధ్యపడలేదు. మళ్లీ ప్రయత్నించండి.'],
+      kn: ['ಬಳಕೆದಾರರನ್ನು ನಿರ್ಬಂಧಿಸಿ', 'ಈ ಭಕ್ತರನ್ನು ನಿರ್ಬಂಧಿಸಬೇಕೇ?', 'ಅವರ ಪ್ರಶ್ನೆಗಳು ಮತ್ತು ಉತ್ತರಗಳು ನಿಮಗೆ ಕಾಣಿಸುವುದಿಲ್ಲ.', 'ರದ್ದು', 'ನಿರ್ಬಂಧಿಸಿ', 'ಬಳಕೆದಾರರನ್ನು ನಿರ್ಬಂಧಿಸಲಾಗಿದೆ', 'ನಿರ್ಬಂಧಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.'],
+      hi: ['यूज़र को ब्लॉक करें', 'इस भक्त को ब्लॉक करें?', 'उनके सामुदायिक प्रश्न और उत्तर आपको दिखाई नहीं देंगे।', 'रद्द करें', 'ब्लॉक करें', 'यूज़र ब्लॉक किया गया', 'ब्लॉक नहीं हो सका। पुनः प्रयास करें।'],
+      ta: ['பயனரைத் தடுக்கவும்', 'இந்த பக்தரைத் தடுக்க வேண்டுமா?', 'அவர்களின் கேள்விகளும் பதில்களும் உங்களுக்குத் தெரியாது.', 'ரத்து', 'தடுக்கவும்', 'பயனர் தடுக்கப்பட்டார்', 'தடுக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்.'],
+    };
+    const safety = safetyText[
+      language as keyof typeof safetyText
+    ] ?? safetyText.en;
+    const confirmDharmaBlock = async (
+      type: 'question' | 'answer',
+      id: number
+    ) => {
+      if (blockRequestRef.current) return;
+      blockRequestRef.current = true;
+      setBlockingUser(true);
+      const screenRequest = requestRef.current;
+      const release = () => {
+        blockRequestRef.current = false;
+        setBlockingUser(false);
+      };
+      try {
+        const token = await getToken();
+        if (!token || screenRequest !== requestRef.current) {
+          release();
+          return;
+        }
+        Alert.alert(safety[1], safety[2], [
+          {
+            text: safety[3],
+            style: 'cancel',
+            onPress: release,
+          },
+          {
+            text: safety[4],
+            style: 'destructive',
+            onPress: async () => {
+              try {
+                if (
+                  screenRequest !== requestRef.current ||
+                  (await getToken()) !== token
+                ) return;
+                await blockDharmaUser(type, id, token);
+                if (
+                  screenRequest !== requestRef.current ||
+                  (await getToken()) !== token
+                ) return;
+                setQuestion(null);
+                setAnswers([]);
+                setReportTarget(null);
+                Alert.alert(safety[5]);
+                if (type === 'question') {
+                  router.back();
+                } else {
+                  await loadQuestion();
+                }
+              } catch {
+                if (
+                  screenRequest === requestRef.current &&
+                  (await getToken()) === token
+                ) {
+                  Alert.alert(safety[6]);
+                }
+              } finally {
+                release();
+              }
+            },
+          },
+        ], { cancelable: false });
+      } catch {
+        release();
+        Alert.alert(safety[6]);
+      }
+    };
     const submittingRef = useRef(false);
     const votingRef = useRef<Set<number>>(new Set());
     const requestRef = useRef(0);
@@ -920,7 +1016,27 @@ setVotedIds(
             />
 
             <Text style={styles.reportButtonText}>{t('dharmaLocal.report_answer')}</Text>
-          </TouchableOpacity>
+          </TouchableOpacity>          {item.answer_type === 'community' &&
+            item.can_block === true && (
+              <TouchableOpacity
+                style={styles.reportAnswerButton}
+                disabled={blockingUser}
+                accessibilityRole="button"
+                accessibilityLabel={safety[0]}
+                onPress={() => {
+                  void confirmDharmaBlock('answer', item.id);
+                }}
+              >
+                <Ionicons
+                  name="ban-outline"
+                  size={16}
+                  color={COLORS.maroon}
+                />
+                <Text style={styles.reportButtonText}>
+                  {safety[0]}
+                </Text>
+              </TouchableOpacity>
+            )}
         </View>
       );
     };
@@ -1065,6 +1181,26 @@ setVotedIds(
                       <Text style={styles.reportButtonText}>{t('dharmaLocal.report_question')}</Text>
                     </TouchableOpacity>
 
+                                        {question.can_block === true && (
+                      <TouchableOpacity
+                        style={styles.reportQuestionButton}
+                        disabled={blockingUser}
+                        accessibilityRole="button"
+                        accessibilityLabel={safety[0]}
+                        onPress={() => {
+                          void confirmDharmaBlock('question', question.id);
+                        }}
+                      >
+                        <Ionicons
+                          name="ban-outline"
+                          size={16}
+                          color={COLORS.maroon}
+                        />
+                        <Text style={styles.reportButtonText}>
+                          {safety[0]}
+                        </Text>
+                      </TouchableOpacity>
+                    )}
                     {/* QUESTION AUTHOR */}
 
                     <View style={styles.authorRow}>

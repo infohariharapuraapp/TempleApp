@@ -37,6 +37,24 @@ import {
 
 
 function localizeDharmaError(value: string): string {
+  if (
+    value.trim().toLowerCase() ===
+    'your dharma posting permission is suspended'
+  ) {
+    const messages: Record<string, string> = {
+      en: 'Your Dharma posting permission is suspended. Please contact the temple administration.',
+      te: 'మీ ధర్మ సందేహం పోస్ట్ చేసే అనుమతి నిలిపివేయబడింది. దయచేసి ఆలయ నిర్వాహకులను సంప్రదించండి.',
+      kn: 'ನಿಮ್ಮ ಧರ್ಮ ಸಂದೇಹ ಪೋಸ್ಟ್ ಮಾಡುವ ಅನುಮತಿಯನ್ನು ಅಮಾನತುಗೊಳಿಸಲಾಗಿದೆ. ದಯವಿಟ್ಟು ದೇವಸ್ಥಾನದ ಆಡಳಿತವನ್ನು ಸಂಪರ್ಕಿಸಿ.',
+      hi: 'धर्म संदेह में पोस्ट करने की आपकी अनुमति निलंबित है। कृपया मंदिर प्रशासन से संपर्क करें।',
+      ta: 'தர்ம சந்தேகத்தில் பதிவிடுவதற்கான உங்கள் அனுமதி இடைநிறுத்தப்பட்டுள்ளது. கோவில் நிர்வாகத்தை தொடர்பு கொள்ளவும்.',
+    };
+    const language = (
+      dharmaI18n.resolvedLanguage ||
+      dharmaI18n.language ||
+      'en'
+    ).toLowerCase().split('-')[0];
+    return messages[language] || messages.en;
+  }
   const key = value.trim()
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '_')

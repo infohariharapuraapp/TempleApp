@@ -31,6 +31,100 @@ const COLORS = {
 };
 
 export default function DonationsScreen() {
+  if (Platform.OS === 'ios') {
+    return <IOSDonationsScreen />;
+  }
+  return <EmbeddedDonationsScreen />;
+}
+function IOSDonationsScreen() {
+  const { t } = useTranslation();
+  const openingRef = useRef(false);
+  const [opening, setOpening] = useState(false);
+  const [hasError, setHasError] = useState(false);
+  const openDonationWebsite = async () => {
+    if (openingRef.current) return;
+    openingRef.current = true;
+    setOpening(true);
+    setHasError(false);
+    try {
+      await Linking.openURL(DONATION_URL);
+    } catch {
+      setHasError(true);
+    } finally {
+      openingRef.current = false;
+      setOpening(false);
+    }
+  };
+  return (
+    <SafeAreaView style={styles.container}>
+      <View style={styles.header}>
+        <View style={styles.headerIcon}>
+          <Ionicons
+            name="heart-outline"
+            size={23}
+            color={COLORS.maroon}
+          />
+        </View>
+        <View style={styles.headerContent}>
+          <Text style={styles.headerTitle}>
+            {t('templeServicesLocal.donations')}
+          </Text>
+          <Text style={styles.headerSubtitle}>
+            {t('templeServicesLocal.support_our_temple_with_devotion')}
+          </Text>
+        </View>
+      </View>
+      <View style={styles.errorContainer}>
+        <Ionicons
+          name="heart-outline"
+          size={64}
+          color={COLORS.gold}
+        />
+        <Text style={styles.errorTitle}>
+          {t('templeServicesLocal.donations')}
+        </Text>
+        <Text style={styles.errorText}>
+          {t('templeServicesLocal.support_our_temple_with_devotion')}
+        </Text>
+        <TouchableOpacity
+          style={[
+            styles.retryButton,
+            opening && { opacity: 0.6 },
+          ]}
+          onPress={openDonationWebsite}
+          disabled={opening}
+          accessibilityRole="link"
+          accessibilityLabel={t('templeServicesLocal.open_donations_in_browser')}
+          accessibilityState={{ disabled: opening, busy: opening }}
+        >
+          {opening ? (
+            <ActivityIndicator size="small" color="#FFFFFF" />
+          ) : (
+            <Ionicons
+              name="open-outline"
+              size={20}
+              color="#FFFFFF"
+            />
+          )}
+          <Text style={styles.retryText}>
+            {t('templeServicesLocal.open_donations_in_browser')}
+          </Text>
+        </TouchableOpacity>
+        {hasError && (
+          <View accessibilityLiveRegion="polite">
+            <Text style={styles.errorText}>
+              {t('templeServicesLocal.unable_to_load_donations')}
+            </Text>
+            <Text style={styles.errorText}>
+              {t('templeServicesLocal.please_check_your_internet_connection_and_try_again')}
+            </Text>
+          </View>
+        )}
+      </View>
+    </SafeAreaView>
+  );
+}
+function EmbeddedDonationsScreen() {
   // TEMPLE_SERVICES_LANGUAGE_V1
   const { t } = useTranslation();
 

@@ -1,3 +1,7 @@
+import {
+  getDharmaSuspensions,
+  setDharmaSuspension,
+} from '../controllers/dharmaSafetyController';
 
 import { NextFunction, Response, Router } from 'express';
 
@@ -95,4 +99,6 @@ router.delete(
     '/official-answers/:id',
     deleteOfficialDharmaAnswer
 );
+router.get('/suspensions', getDharmaSuspensions);
+router.patch('/suspensions/:userId', setDharmaSuspension);
 export default router;

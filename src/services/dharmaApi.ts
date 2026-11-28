@@ -35,6 +35,7 @@ export type DharmaQuestion = {
   answer_count: number;
 };
 export type DharmaAnswer = {
+  can_block?: boolean;
   id: number;
   answer: string;
   answer_type: 'community' | 'official';
@@ -50,7 +51,8 @@ export type DharmaQuestionDetails = Omit<
   DharmaQuestion,
   'answer_count'
 > & {
-  user_id: number;
+  user_id: number | null;
+  can_block?: boolean;
 };
 export type DharmaQuestionListResponse = {
   success: boolean;
@@ -115,9 +117,15 @@ export async function fetchDharmaQuestions(options?: {
     ? `?${params.join('&')}`
     : '';
 
-  return apiRequest(
-    `/dharma/questions${query}`
-  ) as Promise<DharmaQuestionListResponse>;
+  const token = await getToken();
+  const result = await apiRequest(
+    `/dharma/questions${query}`,
+    token ? { token } : {}
+  ) as DharmaQuestionListResponse;
+  if ((await getToken()) !== token) {
+    throw new Error('Please log in to continue.');
+  }
+  return result;
 }
 
 
@@ -126,12 +134,14 @@ export async function fetchDharmaQuestionById(
 ) {
   const token = await getToken();
 
-  return apiRequest(
+  const result = await apiRequest(
     `/dharma/questions/${questionId}?lang=${encodeURIComponent(getDharmaLanguage())}`,
-    token
-      ? { token }
-      : {}
-  ) as Promise<DharmaQuestionDetailsResponse>;
+    token ? { token } : {}
+  ) as DharmaQuestionDetailsResponse;
+  if ((await getToken()) !== token) {
+    throw new Error('Please log in to continue.');
+  }
+  return result;
 }
 
 
@@ -298,4 +308,101 @@ export async function editMyDharmaAnswer(
       },
     }
   );
+}
+// ========================================
+// DHARMA USER SAFETY
+// ========================================
+export type DharmaBlockedUser = {
+  user_id: number;
+  devotee_name: string;
+  created_at: string;
+};
+type DharmaSafetyResponse = {
+  success: boolean;
+  message?: string;
+};
+type DharmaBlockedUsersResponse = DharmaSafetyResponse & {
+  blockedUsers: DharmaBlockedUser[];
+};
+function validateDharmaSafetyId(id: number): void {
+  if (
+    !Number.isSafeInteger(id) ||
+    id <= 0 ||
+    id > 2147483647
+  ) {
+    throw new Error('Invalid content');
+  }
+}
+async function verifyDharmaSafetySession(
+  expectedToken: string
+): Promise<void> {
+  if (
+    !expectedToken ||
+    (await getToken()) !== expectedToken
+  ) {
+    throw new Error('Please log in to continue.');
+  }
+}
+export async function fetchDharmaBlockedUsers(
+  expectedToken: string
+): Promise<DharmaBlockedUsersResponse> {
+  await verifyDharmaSafetySession(expectedToken);
+  const result = await apiRequest<DharmaBlockedUsersResponse>(
+    '/dharma/blocks',
+    {
+      method: 'GET',
+      token: expectedToken,
+    }
+  );
+  await verifyDharmaSafetySession(expectedToken);
+  if (!result.success || !Array.isArray(result.blockedUsers)) {
+    throw new Error('Unable to complete request');
+  }
+  return result;
+}
+export async function blockDharmaUser(
+  contentType: 'question' | 'answer',
+  contentId: number,
+  expectedToken: string
+): Promise<DharmaSafetyResponse> {
+  validateDharmaSafetyId(contentId);
+  if (!['question', 'answer'].includes(contentType)) {
+    throw new Error('Invalid content');
+  }
+  await verifyDharmaSafetySession(expectedToken);
+  const result = await apiRequest<DharmaSafetyResponse>(
+    '/dharma/blocks',
+    {
+      method: 'POST',
+      token: expectedToken,
+      body: {
+        content_type: contentType,
+        content_id: contentId,
+      },
+    }
+  );
+  await verifyDharmaSafetySession(expectedToken);
+  if (!result.success) {
+    throw new Error('Unable to complete request');
+  }
+  return result;
+}
+export async function unblockDharmaUser(
+  userId: number,
+  expectedToken: string
+): Promise<DharmaSafetyResponse> {
+  validateDharmaSafetyId(userId);
+  await verifyDharmaSafetySession(expectedToken);
+  const result = await apiRequest<DharmaSafetyResponse>(
+    `/dharma/blocks/${userId}`,
+    {
+      method: 'DELETE',
+      token: expectedToken,
+    }
+  );
+  await verifyDharmaSafetySession(expectedToken);
+  if (!result.success) {
+    throw new Error('Unable to complete request');
+  }
+  return result;
 }

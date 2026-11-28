@@ -1,3 +1,8 @@
+import {
+  getBlockedUsers,
+  blockDharmaUser,
+  unblockDharmaUser,
+} from '../controllers/dharmaSafetyController';
 
 import { Router } from 'express';
 
@@ -32,7 +37,7 @@ const router = Router();
 router.get('/categories', getDharmaCategories);
 
 // Get approved questions with filters
-router.get('/questions', getDharmaQuestions);
+router.get('/questions', optionalAuthenticateToken, getDharmaQuestions);
 
 // Get a specific question and its answers
 router.get(
@@ -108,4 +113,7 @@ router.patch(
   authenticateToken,
   updateMyDharmaAnswer
 );
+router.get('/blocks', authenticateToken, getBlockedUsers);
+router.post('/blocks', authenticateToken, blockDharmaUser);
+router.delete('/blocks/:userId', authenticateToken, unblockDharmaUser);
 export default router;

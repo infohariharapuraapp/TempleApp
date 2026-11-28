@@ -262,7 +262,17 @@ timeoutMs
         "q.status = 'approved'",
       ];
 
-      const params: unknown[] = [];
+      const viewerId = (req as AuthRequest).user?.userId ?? null;
+      res.setHeader('Cache-Control', 'private, no-store');
+      const params: unknown[] = [viewerId];
+      conditions.push(`
+        NOT EXISTS (
+          SELECT 1
+          FROM dharma_user_blocks b
+          WHERE b.blocker_user_id = $1
+            AND b.blocked_user_id = q.user_id
+        )
+      `);
 
       if (categoryId !== undefined) {
         const parsedId = Number(categoryId);
@@ -300,6 +310,11 @@ timeoutMs
             WHERE a.question_id = q.id
               AND a.status = 'approved'
               AND a.answer_type = 'community'
+              AND NOT EXISTS (
+                SELECT 1 FROM dharma_user_blocks b
+                WHERE b.blocker_user_id = $1
+                  AND b.blocked_user_id = a.user_id
+              )
           )
         `);
       } else if (filter === 'answered') {
@@ -310,6 +325,11 @@ timeoutMs
             WHERE a.question_id = q.id
               AND a.status = 'approved'
               AND a.answer_type = 'community'
+              AND NOT EXISTS (
+                SELECT 1 FROM dharma_user_blocks b
+                WHERE b.blocker_user_id = $1
+                  AND b.blocked_user_id = a.user_id
+              )
           )
         `);
       } else if (
@@ -347,6 +367,11 @@ timeoutMs
             WHERE a.question_id = q.id
               AND a.answer_type = 'community'
               AND a.status = 'approved'
+              AND NOT EXISTS (
+                SELECT 1 FROM dharma_user_blocks b
+                WHERE b.blocker_user_id = $1
+                  AND b.blocked_user_id = a.user_id
+              )
           ) AS answer_count
 
         FROM dharma_questions q
@@ -407,6 +432,8 @@ timeoutMs
         });
       }
 
+      res.setHeader('Cache-Control', 'private, no-store');
+      const viewerId = (req as AuthRequest).user?.userId ?? null;
       const questionResult = await pool.query(
         `
       SELECT
@@ -417,7 +444,13 @@ timeoutMs
   q.created_at,
   q.category_id,
   c.name AS category_name,
-  COALESCE(u.full_name, 'Deleted Devotee') AS devotee_name
+  COALESCE(u.full_name, 'Deleted Devotee') AS devotee_name,
+   COALESCE(
+     $2::INTEGER IS NOT NULL
+     AND q.user_id <> $2
+     AND u.role = 'devotee',
+     FALSE
+   ) AS can_block
 
         FROM dharma_questions q
         JOIN dharma_categories c
@@ -428,8 +461,13 @@ timeoutMs
 
         WHERE q.id = $1
           AND q.status = 'approved'
+          AND NOT EXISTS (
+            SELECT 1 FROM dharma_user_blocks b
+            WHERE b.blocker_user_id = $2
+              AND b.blocked_user_id = q.user_id
+          )
         `,
-        [questionId]
+        [questionId, viewerId]
       );
 
       if (questionResult.rows.length === 0) {
@@ -449,6 +487,13 @@ timeoutMs
       a.answer_type,
       a.created_at,
      COALESCE(u.full_name, 'Deleted Devotee') AS devotee_name,
+      COALESCE(
+        $2::INTEGER IS NOT NULL
+        AND a.user_id <> $2
+        AND a.answer_type = 'community'
+        AND u.role = 'devotee',
+        FALSE
+      ) AS can_block,
 
       (
         SELECT COUNT(*)::INTEGER
@@ -469,6 +514,14 @@ timeoutMs
 
     WHERE a.question_id = $1
       AND a.status = 'approved'
+      AND (
+        a.answer_type = 'official'
+        OR NOT EXISTS (
+          SELECT 1 FROM dharma_user_blocks b
+          WHERE b.blocker_user_id = $2
+            AND b.blocked_user_id = a.user_id
+        )
+      )
 
     ORDER BY
       CASE
@@ -641,6 +694,18 @@ return res.json({
         question: result.rows[0],
       });
     } catch (error) {
+            if (
+        typeof error === 'object' &&
+        error !== null &&
+        'code' in error &&
+        error.code === 'P7501'
+      ) {
+        return res.status(403).json({
+          success: false,
+          code: 'DHARMA_POSTING_SUSPENDED',
+          message: 'Your Dharma posting permission is suspended',
+        });
+      }
       console.error('Create Dharma question error:', error);
 
       return res.status(500).json({
@@ -701,9 +766,15 @@ return res.json({
         SELECT id, user_id, status
         FROM dharma_questions
         WHERE id = $1
+          AND NOT EXISTS (
+            SELECT 1
+            FROM dharma_user_blocks b
+            WHERE b.blocker_user_id = $2
+              AND b.blocked_user_id = dharma_questions.user_id
+          )
         FOR UPDATE
         `,
-        [questionId]
+        [questionId, userId]
       );
 
       if (questionResult.rows.length === 0) {
@@ -812,6 +883,18 @@ return res.json({
     } catch (error: any) {
       await client.query('ROLLBACK');
 
+            if (
+        typeof error === 'object' &&
+        error !== null &&
+        'code' in error &&
+        error.code === 'P7501'
+      ) {
+        return res.status(403).json({
+          success: false,
+          code: 'DHARMA_POSTING_SUSPENDED',
+          message: 'Your Dharma posting permission is suspended',
+        });
+      }
       console.error('Create Dharma answer error:', error);
 
       if (error?.code === '23505') {
@@ -888,9 +971,24 @@ return res.json({
         JOIN dharma_questions q
           ON q.id = a.question_id
         WHERE a.id = $1
+          AND NOT EXISTS (
+            SELECT 1
+            FROM dharma_user_blocks b
+            WHERE b.blocker_user_id = $2
+              AND b.blocked_user_id = q.user_id
+          )
+          AND (
+            a.answer_type = 'official'
+            OR NOT EXISTS (
+              SELECT 1
+              FROM dharma_user_blocks b
+              WHERE b.blocker_user_id = $2
+                AND b.blocked_user_id = a.user_id
+            )
+          )
         FOR UPDATE OF a
         `,
-        [answerId]
+        [answerId, userId]
       );
 
       if (answerResult.rows.length === 0) {
@@ -1455,6 +1553,12 @@ export const getMyDharmaAnswer = async (
         AND a.user_id = $2
         AND a.answer_type = 'community'
         AND q.status = 'approved'
+        AND NOT EXISTS (
+          SELECT 1
+          FROM dharma_user_blocks b
+          WHERE b.blocker_user_id = $2
+            AND b.blocked_user_id = q.user_id
+        )
       LIMIT 1
       `,
       [questionId, userId]
@@ -1526,9 +1630,15 @@ export const updateMyDharmaAnswer = async (
         SELECT id, status
         FROM dharma_questions
         WHERE id = $1
+          AND NOT EXISTS (
+            SELECT 1
+            FROM dharma_user_blocks b
+            WHERE b.blocker_user_id = $2
+              AND b.blocked_user_id = dharma_questions.user_id
+          )
         FOR UPDATE
         `,
-        [questionId]
+        [questionId, userId]
       );
       if (
         questionResult.rows.length === 0 ||
@@ -1625,7 +1735,19 @@ export const updateMyDharmaAnswer = async (
     } finally {
       client.release();
     }
-  } catch {
+  } catch (error) {
+      if (
+        typeof error === 'object' &&
+        error !== null &&
+        'code' in error &&
+        error.code === 'P7501'
+      ) {
+        return res.status(403).json({
+          success: false,
+          code: 'DHARMA_POSTING_SUSPENDED',
+          message: 'Your Dharma posting permission is suspended',
+        });
+      }
     console.error('Update own Dharma answer failed');
     return res.status(500).json({
       success: false,
