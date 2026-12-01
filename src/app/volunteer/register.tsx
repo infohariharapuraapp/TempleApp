@@ -20,6 +20,7 @@ import {
 import {
   router,
   useLocalSearchParams,
+  useFocusEffect,
 } from 'expo-router';
 
 import { useTranslation } from 'react-i18next';
@@ -86,13 +87,54 @@ const ACTIVE_STATUSES = [
 ];
 
 export default function VolunteerRegisterScreen() {
+  // ANDROID_INSET_ISOLATION
+  if (Platform.OS === 'android') {
+    return <VolunteerRegisterContent />;
+  }
   return (
     <KeyboardProvider>
       <VolunteerRegisterContent />
     </KeyboardProvider>
   );
 }
+const RegistrationScrollView = React.forwardRef<
+  ScrollView,
+  React.ComponentProps<typeof ScrollView> & {
+    bottomOffset?: number;
+  }
+>(function RegistrationScrollView(
+  { bottomOffset, ...props },
+  ref
+) {
+  if (Platform.OS === 'android') {
+    return <ScrollView {...props} ref={ref} />;
+  }
+  return (
+    <KeyboardAwareScrollView
+      {...props}
+      bottomOffset={bottomOffset}
+      ref={instance => {
+        if (typeof ref === 'function') {
+          ref(instance);
+        } else if (ref) {
+          ref.current = instance;
+        }
+      }}
+    />
+  );
+});
 function VolunteerRegisterContent() {
+  // ANDROID_KEYBOARD_CLEANUP
+  useFocusEffect(
+    React.useCallback(() => {
+      if (Platform.OS !== 'android') {
+        return;
+      }
+      return () => {
+        Keyboard.dismiss();
+      };
+    }, [])
+  );
   const { t } = useTranslation();
 
   const params = useLocalSearchParams<{
@@ -167,7 +209,7 @@ function VolunteerRegisterContent() {
 
   const mounted = useRef(false);
   const version = useRef(0);
-  const scrollRef = useRef<React.ComponentRef<typeof KeyboardAwareScrollView>>(null);
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const inputRefs = useRef<
     Partial<Record<TextField, TextInput | null>>
   >({});
@@ -295,6 +337,10 @@ function VolunteerRegisterContent() {
   function handleRegistrationHeaderBack() {
     if (photoLock.current || submitting) {
       return;
+    }
+
+    if (Platform.OS === 'android') {
+      Keyboard.dismiss();
     }
     if (router.canGoBack()) {
       router.back();
@@ -845,7 +891,7 @@ function VolunteerRegisterContent() {
           onRetry={() => void load()}
         />
       ) : (
-        <KeyboardAwareScrollView
+        <RegistrationScrollView
           ref={scrollRef}
           bottomOffset={32}
           keyboardShouldPersistTaps="handled"
@@ -1505,7 +1551,7 @@ function VolunteerRegisterContent() {
               {t('volunteer.approvalNote')}
             </Text>
           </View>
-        </KeyboardAwareScrollView>
+        </RegistrationScrollView>
       )}
     </VolunteerScreen>
   );
