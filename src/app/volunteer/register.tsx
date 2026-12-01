@@ -107,7 +107,13 @@ const RegistrationScrollView = React.forwardRef<
   ref
 ) {
   if (Platform.OS === 'android') {
-    return <ScrollView {...props} ref={ref} />;
+    return (
+      <ScrollView
+        {...props}
+        ref={ref}
+        scrollsChildToFocus={true}
+      />
+    );
   }
   return (
     <KeyboardAwareScrollView
