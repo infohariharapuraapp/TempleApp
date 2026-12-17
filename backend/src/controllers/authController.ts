@@ -35,6 +35,43 @@ export const register = async (
   req: Request,
   res: Response
 ) => {
+  // REGISTRATION_DIAGNOSTIC_V1
+  const requestId = crypto.randomUUID();
+  const startedAt = Date.now();
+  let stage = 'validation';
+  let stageStartedAt = startedAt;
+  const logStage = (event: string) => {
+    console.info('[REGISTER]', JSON.stringify({
+      requestId,
+      event,
+      stage,
+      stageMs: Date.now() - stageStartedAt,
+      totalMs: Date.now() - startedAt,
+      poolTotal: pool.totalCount,
+      poolIdle: pool.idleCount,
+      poolWaiting: pool.waitingCount,
+    }));
+  };
+  const beginStage = (nextStage: string) => {
+    stage = nextStage;
+    stageStartedAt = Date.now();
+    logStage('started');
+  };
+  res.once('finish', () => {
+    console.info('[REGISTER]', JSON.stringify({
+      requestId,
+      event: 'response',
+      stage,
+      status: res.statusCode,
+      totalMs: Date.now() - startedAt,
+    }));
+  });
+  res.once('close', () => {
+    if (!res.writableFinished) {
+      logStage('connection_closed_before_finish');
+    }
+  });
+  logStage('request_received');
   try {
     const {
       full_name,
@@ -103,6 +140,7 @@ if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       });
     }
 
+    beginStage('duplicate_check');
     const existingUser = await pool.query(
       `SELECT id
        FROM users
@@ -115,6 +153,7 @@ if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       ]
     );
 
+    logStage('completed');
     if (existingUser.rows.length > 0) {
       return res.status(409).json({
         success: false,
@@ -123,9 +162,12 @@ if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       });
     }
 
+    beginStage('password_hashing');
     const passwordHash =
       await bcrypt.hash(password, 10);
 
+    logStage('completed');
+    beginStage('database_insert');
     const result = await pool.query(
       `INSERT INTO users (
         full_name,
@@ -153,6 +195,8 @@ if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
 // SEND REGISTRATION CONFIRMATION EMAIL
 // ========================================
 
+logStage('completed');
+beginStage('response_preparation');
 if (cleanEmail) {
   void sendRegistrationConfirmation(
     cleanEmail,
@@ -179,7 +223,22 @@ return res.status(201).json({
 });
 
   } catch (error: any) {
-    console.error('Registration error:', error);
+    const diagnosticCode =
+      typeof error?.code === 'string' &&
+      /^[A-Z0-9_]{1,40}$/.test(error.code)
+        ? error.code
+        : 'UNKNOWN';
+    console.error('[REGISTER]', JSON.stringify({
+      requestId,
+      event: 'failed',
+      stage,
+      code: diagnosticCode,
+      stageMs: Date.now() - stageStartedAt,
+      totalMs: Date.now() - startedAt,
+      poolTotal: pool.totalCount,
+      poolIdle: pool.idleCount,
+      poolWaiting: pool.waitingCount,
+    }));
 
     if (error?.code === '23505') {
       return res.status(409).json({
